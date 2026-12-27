@@ -1,0 +1,11 @@
+{
+  "name": "watch-tracker",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "assets": { "directory": "public" },
+  "d1_databases": [{ "binding": "DB", "database_name": "watches", "database_id": "local-only" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "watch-photos" }],
+  "dev": { "ip": "localhost", "port": 8787 },
+  "send_metrics": false
+}

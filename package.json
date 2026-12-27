@@ -1,0 +1,13 @@
+{
+  "name": "watch-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "wrangler d1 migrations apply watches --local && wrangler dev",
+    "test": "node --test",
+    "demo": "node demo/build.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
