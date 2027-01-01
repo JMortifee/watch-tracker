@@ -2,6 +2,7 @@ import { UserError, cleanWatch, faceDate, fileName, parsePage, toCsv, webLink } 
 import { checkLogin } from "./login.js";
 
 const MAX_PHOTO = 15e6;
+const MAX_STORED = 8e9; // Cloudflare charges for storage past 10 GB
 const IMAGE_TYPE = /^image\/(jpeg|png|webp|avif|gif)$/;
 const LIST = `SELECT w.*, (SELECT amount FROM prices WHERE watch_id = w.id ORDER BY id DESC LIMIT 1) AS worth FROM watches w`;
 
@@ -16,6 +17,18 @@ async function findWatch(env, id) {
   return watch;
 }
 
+// Every upload goes through here, so the store can never grow into a bill.
+async function store(env, key, bytes, options) {
+  let used = bytes.byteLength, cursor;
+  do {
+    const page = await env.PHOTOS.list({ cursor });
+    for (const file of page.objects) used += file.size;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  if (used > MAX_STORED) throw new UserError("The photo store is full. Remove some photos or receipts first.", 507);
+  await env.PHOTOS.put(key, bytes, options);
+}
+
 async function readPhoto(response) {
   const type = (response.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
   if (!IMAGE_TYPE.test(type)) throw new UserError("That file isn't a photo the app can use.");
@@ -28,7 +41,7 @@ async function readPhoto(response) {
 async function copyPhoto(env, id, response) {
   const photo = await readPhoto(response);
   const key = `${id}-${crypto.randomUUID()}`;
-  await env.PHOTOS.put(key, ...photo);
+  await store(env, key, ...photo);
   return key;
 }
 
@@ -103,7 +116,7 @@ async function saveReceipt(env, watch, request) {
   const bytes = await request.arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > MAX_PHOTO) throw new UserError("That file is empty or too big. The limit is 15 MB.");
   const key = `receipt-${crypto.randomUUID()}`;
-  await env.PHOTOS.put(key, bytes);
+  await store(env, key, bytes);
   return setReceipt(env, watch, key, fileName(request.headers.get("X-File-Name")));
 }
 
@@ -174,7 +187,7 @@ async function route(request, env, url) {
       return setReceipt(env, await findWatch(env, id), null, "");
     case "PUT api/photos/:id": // a smaller copy of a photo the app already has
       if (!(await env.PHOTOS.head(id))) throw new UserError("Not found.", 404);
-      await env.PHOTOS.put(id, ...(await readPhoto(request)));
+      await store(env, id, ...(await readPhoto(request)));
       return Response.json({ ok: true });
     case "DELETE api/watches/:id": {
       const watch = await findWatch(env, id);
