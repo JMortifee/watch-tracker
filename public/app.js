@@ -321,7 +321,8 @@ function editPage(w) {
       <h1 tabindex="-1">${w ? "Change this watch" : "Add a watch"}</h1>
       <div class="parts">
       <section>${field("link", "Link to the watch on a website", 'type="url" inputmode="url" placeholder="https://"', "The maker's page or a shop's. Paste it, then press the button to fill in the photos and details.")}
-        <button type="button" class="button" id="lookup">Fill in from the link</button></section>
+        <button type="button" class="button" id="lookup">Fill in from the link</button>
+        <fieldset id="found" hidden><legend>Photos to keep<small>Untick any you don't want. The first one ticked is the main photo.</small></legend><div class="choices"></div></fieldset></section>
       <section>${field("name", "Name of the watch", 'maxlength="200" autocomplete="off"')}
         ${field("reference", "Reference number", 'maxlength="100" autocomplete="off"', "Often on the papers or case back.")}</section>
       <section><div class="pair">${field("cost", "What you paid (£)", 'type="number" min="0" step="any" inputmode="decimal"')}${field("bought", "Date you bought it", 'type="date"')}</div>
@@ -340,7 +341,9 @@ function editPage(w) {
   const f = form.elements;
   const message = app.querySelector("#message");
   const preview = app.querySelector("#preview");
-  let images = [];
+  const atFirst = [...preview.childNodes];
+  const foundBox = app.querySelector("#found");
+  let images = []; // the website photos still ticked
   let color = w?.color ?? ""; // blank until one is picked, so each new watch still gets its own
   form.addEventListener("input", (e) => {
     if (e.target.name !== "color" && e.target.id !== "own") return;
@@ -354,6 +357,17 @@ function editPage(w) {
   const setPreview = (sources, alt) => {
     preview.replaceChildren(...sources.map((src, i) => Object.assign(new Image(), { src, className: "photo ready whole", alt: sources.length > 1 ? `${alt} ${i + 1}` : alt, referrerPolicy: "no-referrer" })));
     if (sources.length === 1 && sources[0].startsWith("blob:")) setPhoto(preview.firstChild, sources[0]); // other sites' photos can't be read until they're saved
+  };
+  function offerPhotos(links) {
+    images = links;
+    foundBox.hidden = !links.length;
+    foundBox.lastElementChild.innerHTML = links.map((src, i) => `<label><input type="checkbox" value="${esc(src)}" aria-label="Keep photo ${i + 1} of ${links.length}" checked><img src="${esc(src)}" alt="" referrerpolicy="no-referrer"></label>`).join("");
+    if (links.length) setPreview(links, "Photo from the website");
+  }
+  foundBox.onchange = () => {
+    images = [...foundBox.querySelectorAll(":checked")].map((box) => box.value);
+    if (images.length) setPreview(images, "Photo from the website");
+    else preview.replaceChildren(...atFirst);
   };
   async function busy(button, label, work) {
     const before = button.textContent;
@@ -369,12 +383,12 @@ function editPage(w) {
     const found = await send("POST", "lookup", { link: f.link.value.trim() });
     for (const key of ["name", "reference", "details"]) if (!f[key].value.trim()) f[key].value = found[key];
     const count = found.images.length;
-    if (count && !f.file.files.length) { images = found.images; setPreview(images, "Photo from the website"); }
+    if (count && !f.file.files.length) offerPhotos(found.images);
     toast(count ? `Filled in, with ${count === 1 ? "1 photo" : `${count} photos`}. Please check it looks right.` : "There was no photo on that page, but you can add your own.");
   });
   f.file.onchange = () => {
     if (!f.file.files[0]) return;
-    images = [];
+    offerPhotos([]);
     setPreview([URL.createObjectURL(f.file.files[0])], "Your photo");
   };
   form.onsubmit = (e) => {
