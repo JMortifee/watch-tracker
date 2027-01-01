@@ -111,6 +111,12 @@ function changePill(change, ending = "") {
   if (!change) return "";
   return `<span class="change ${change > 0 ? "up" : "down"}">${change > 0 ? "Up" : "Down"} ${money(Math.abs(change))}${ending}</span>`;
 }
+// eBay's own page of what this watch has sold for in the UK. Its rules don't let an app work out a value from its prices, so this is for looking.
+// Every word has to match a listing, so with a reference number only the first word of the name (the make) goes in.
+function soldPrices(w) {
+  const words = w.reference ? `${w.name.split(/\s+/)[0]} ${w.reference}` : w.name;
+  return `https://www.ebay.co.uk/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1, LH_PrefLoc: 1 })}`;
+}
 const gain = (w) => (w.worth != null && w.cost != null ? w.worth - w.cost : null);
 
 function show(html, title) {
@@ -205,6 +211,7 @@ function watchPage(w) {
       ${changePill(gain(w), " since you bought it")}
       <dl class="list">${row("You paid", money(w.cost))}${row("Bought on", date(w.bought))}${w.reference ? row("Reference number", esc(w.reference)) : ""}${w.prices.length ? row("Value last updated", date(w.prices[0].date)) : ""}</dl>
       <div class="row"><a class="button main" href="#edit-${w.id}">Change details or value</a>
+        <a class="button" href="${esc(soldPrices(w))}" target="_blank" rel="noopener noreferrer">See sold prices on eBay</a>
         ${w.link ? `<a class="button" href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">See its web page</a>` : ""}
         ${w.face ? `<button type="button" class="button" id="untop">Stop using as the clock</button>` : w.photo ? `<button type="button" class="button" id="top">Use as the clock</button>` : ""}</div>
     </div></article>
