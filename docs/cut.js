@@ -72,7 +72,9 @@ export function cutOut(src) {
   return done.get(src);
 }
 async function work(src) {
-  const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+  const photo = Object.assign(new Image(), { src });
+  await photo.decode();
+  const bitmap = await createImageBitmap(photo);
   const scale = Math.min(1, LIMIT / Math.max(bitmap.width, bitmap.height)), width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
   const canvas = Object.assign(document.createElement("canvas"), { width, height }), pen = canvas.getContext("2d", { willReadFrequently: true });
   pen.drawImage(bitmap, 0, 0, width, height);

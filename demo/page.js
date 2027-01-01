@@ -12,8 +12,8 @@ const db = await new Promise((done) => {
   } catch { done(null); }
 });
 const run = (mode, work) => new Promise((done, fail) => { const r = work(db.transaction("files", mode).objectStore("files")); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
-const shown = new Map(); // added photos, ready for <img>
-const show = (key, blob) => { if (key !== "saved-state") shown.set(key, URL.createObjectURL(blob)); };
+const shown = new Map(), blobs = new Map(); // added photos, ready for <img>, and the files behind those addresses
+const show = (key, blob) => { if (key === "saved-state") return; const address = URL.createObjectURL(blob); shown.set(key, address); blobs.set(address, blob); };
 const api = makeServer({
   async read(key) { const blob = db ? await run("readonly", (s) => s.get(key)) : spare.get(key); return blob && new Response(blob); },
   async write(key, response) { const blob = await response.blob(); show(key, blob); db ? await run("readwrite", (s) => s.put(blob, key)) : spare.set(key, blob); },
@@ -23,6 +23,7 @@ if (db) for (const key of await run("readonly", (s) => s.getAllKeys())) show(key
 globalThis.photoAddress = (key) => shown.get(key);
 const realFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (address, options) => {
+  if (blobs.has(address)) return Promise.resolve(new Response(blobs.get(address))); // artifacts may not fetch blob: addresses
   const path = typeof address === "string" && address.startsWith("api/") ? address.slice(4) : null;
   return path === null ? realFetch(address, options) : api(new Request(new URL("api/" + path, location.origin + "/"), options), "api/" + path);
 };
