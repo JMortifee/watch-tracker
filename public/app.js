@@ -10,7 +10,7 @@ const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in loc
 
 async function api(path, options) {
   let res;
-  try { res = await fetch("/api/" + path, options); } catch { throw new Error("Can't reach the app. Check that it's running, then try again."); }
+  try { res = await fetch("/api/" + path, options); } catch { throw new Error("Can't reach the app. Refresh the page, and sign in again if it asks."); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
   return data;

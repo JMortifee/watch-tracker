@@ -1,4 +1,5 @@
 import { UserError, cleanWatch, faceDate, fileName, parsePage, toCsv, webLink } from "./lib.js";
+import { checkLogin } from "./login.js";
 
 const MAX_PHOTO = 15e6;
 const IMAGE_TYPE = /^image\/(jpeg|png|webp|avif|gif)$/;
@@ -202,10 +203,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      // shortcut: only answers on this computer, replace with a Cloudflare Access login check before going online
-      if (!["localhost", "127.0.0.1"].includes(url.hostname)) throw new UserError("Login isn't set up yet.", 403);
+      await checkLogin(request, env, url);
       const origin = request.headers.get("Origin");
       if (origin && origin !== url.origin) throw new UserError("Not allowed.", 403);
+      if (!/^\/(api|photos)\//.test(url.pathname)) return await env.ASSETS.fetch(request);
       return await route(request, env, url);
     } catch (e) {
       if (e instanceof UserError) return Response.json({ error: e.message }, { status: e.status });
