@@ -1,5 +1,5 @@
 // Makes the GitHub Pages demo in docs/ from the real app's screens. Run: npm run demo
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { buildSync } from "esbuild";
 
 process.chdir(new URL("..", import.meta.url).pathname);
@@ -13,12 +13,12 @@ function convert(file, changes) {
 }
 // Pages serves the site from a sub-folder, so addresses can't start with /
 convert("app.js", [['"/api/', '"api/'], ["/photos/", "photos/"], ['"/dial.js"', '"dial.js"']]);
+convert("cut.js", []);
 convert("style.css", [["url(/fonts/", "url(fonts/"]]);
 convert("index.html", [
   ['"/fonts/', '"fonts/'], ['"/style.css"', '"style.css"'],
   ["<title>", '<meta name="robots" content="noindex">\n<title>'],
   ['<main id="app"></main>', '<main id="app"></main>\n<p class="demo">Demo. Anything you change stays in this browser only. <button type="button" id="reset">Start again</button></p>'],
-  ["</head>", "<style>.demo { max-width: 1240px; margin: 0 auto; padding: 0 20px 24px; color: var(--soft); text-align: center; } .demo button { min-height: 44px; border: 0; background: none; color: var(--lume); font: inherit; text-decoration: underline; cursor: pointer; }</style>\n</head>"],
   ['<script type="module" src="/app.js"></script>', '<script type="module" src="start.js"></script>'],
 ]);
 writeFileSync("docs/start.js", `// The demo's stand-in server has to be running before the app asks it for anything.
@@ -37,6 +37,15 @@ try {
 }
 `);
 cpSync("public/dial.js", "docs/dial.js");
+rmSync("docs/fonts", { recursive: true, force: true });
 cpSync("public/fonts", "docs/fonts", { recursive: true });
 writeFileSync("docs/.nojekyll", "");
 buildSync({ entryPoints: ["demo/sw.js"], bundle: true, outfile: "docs/sw.js", format: "iife" });
+
+// The Claude artifact: the same pages, with the stand-in server inside the page. Made in artifact/, which isn't kept in git.
+rmSync("artifact", { recursive: true, force: true });
+cpSync("docs", "artifact", { recursive: true, filter: (from) => !/sw\.js$|start\.js$|\.nojekyll$|\.avif$/.test(from) });
+writeFileSync("artifact/index.html", readFileSync("docs/index.html", "utf8")
+  .replace("<title>My Watches</title>", `<title>My Watches</title>\n<meta name="claude:search" content="A watch collection tracker. Opens on a working clock made from a real watch dial, standing on a black reflective floor with the other watches either side and the collection's total value underneath. Search the list, open a watch to see photos, value, details and receipt, or add and change watches. Shows sample watches.">`)
+  .replace('src="start.js"', 'src="page.js"'));
+buildSync({ entryPoints: ["demo/page.js"], bundle: true, outfile: "artifact/page.js", format: "esm", target: "es2022", external: ["./app.js"] });
