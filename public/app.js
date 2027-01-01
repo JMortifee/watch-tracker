@@ -340,7 +340,6 @@ function editPage(w) {
   const f = form.elements;
   const message = app.querySelector("#message");
   const preview = app.querySelector("#preview");
-  let images = [];
   let color = w?.color ?? ""; // blank until one is picked, so each new watch still gets its own
   form.addEventListener("input", (e) => {
     if (e.target.name !== "color" && e.target.id !== "own") return;
@@ -351,9 +350,9 @@ function editPage(w) {
     for (const radio of form.querySelectorAll("[name=color]")) radio.checked = radio.value === color;
   });
   let savedId = w?.id;
-  const setPreview = (sources, alt) => {
-    preview.replaceChildren(...sources.map((src, i) => Object.assign(new Image(), { src, className: "photo ready whole", alt: sources.length > 1 ? `${alt} ${i + 1}` : alt, referrerPolicy: "no-referrer" })));
-    if (sources.length === 1 && sources[0].startsWith("blob:")) setPhoto(preview.firstChild, sources[0]); // other sites' photos can't be read until they're saved
+  // Shop pages mix adverts in with the watch, so each photo found has a tick, and only the ticked ones are saved.
+  const offerPhotos = (links) => {
+    preview.innerHTML = links.map((link, i) => `<label class="pick"><input type="checkbox" value="${esc(link)}" aria-label="Keep photo ${i + 1} of ${links.length}" checked><img class="photo ready whole" src="${esc(link)}" alt="" referrerpolicy="no-referrer"></label>`).join("");
   };
   async function busy(button, label, work) {
     const before = button.textContent;
@@ -369,13 +368,14 @@ function editPage(w) {
     const found = await send("POST", "lookup", { link: f.link.value.trim() });
     for (const key of ["name", "reference", "details"]) if (!f[key].value.trim()) f[key].value = found[key];
     const count = found.images.length;
-    if (count && !f.file.files.length) { images = found.images; setPreview(images, "Photo from the website"); }
-    toast(count ? `Filled in, with ${count === 1 ? "1 photo" : `${count} photos`}. Please check it looks right.` : "There was no photo on that page, but you can add your own.");
+    if (count && !f.file.files.length) offerPhotos(found.images);
+    toast(count ? `Filled in, with ${count === 1 ? "1 photo" : `${count} photos`}. Untick any photo you don't want, and check the details look right.` : "There was no photo on that page, but you can add your own.");
   });
   f.file.onchange = () => {
     if (!f.file.files[0]) return;
-    images = [];
-    setPreview([URL.createObjectURL(f.file.files[0])], "Your photo");
+    const src = URL.createObjectURL(f.file.files[0]);
+    preview.replaceChildren(Object.assign(new Image(), { src, className: "photo ready whole", alt: "Your photo" }));
+    setPhoto(preview.firstChild, src);
   };
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -383,6 +383,7 @@ function editPage(w) {
       for (const [key, label] of [["cost", "What you paid"], ["worth", "What it's worth"], ["bought", "The date"]])
         if (f[key].validity.badInput) throw new Error(`${label} doesn't look right. Please check it.`);
       const photo = f.file.files[0] && (await shrink(f.file.files[0]));
+      const images = [...preview.querySelectorAll(":checked")].map((tick) => tick.value);
       const body = { images, color, today: today() };
       for (const key of ["name", "link", "cost", "bought", "worth", "reference", "details"]) body[key] = f[key].value;
       const saved = await send(savedId ? "PUT" : "POST", savedId ? `watches/${savedId}` : "watches", body);
